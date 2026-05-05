@@ -2,84 +2,139 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Editar Maquillaje - Universo Bisú</title>
+    <title>Editar {{ $producto->nombre }} - Universo Bisú</title>
     <style>
-        body { font-family: sans-serif; padding: 20px; max-width: 800px; margin: auto; }
+        body { font-family: sans-serif; padding: 20px; max-width: 800px; margin: auto; background: #f4f6f9; }
+        .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
         .campo { margin-bottom: 15px; }
-        label { display: block; margin-bottom: 5px; font-weight: bold; }
-        input, textarea { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
-        .galeria-gestion { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 15px; margin-top: 20px; border: 1px solid #ddd; padding: 15px; border-radius: 8px; }
-        .foto-item { text-align: center; border: 1px solid #eee; padding: 5px; position: relative; }
-        .foto-item img { width: 100%; height: 120px; object-fit: cover; border-radius: 4px; }
-        .badge-portada { position: absolute; top: 5px; left: 5px; background: #27ae60; color: white; padding: 2px 5px; font-size: 10px; border-radius: 3px; }
-        .btn-update { background: #2c3e50; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; width: 100%; font-size: 16px; }
-        .btn-set-cover { background: #f39c12; color: white; border: none; padding: 5px; font-size: 12px; cursor: pointer; margin-top: 5px; border-radius: 3px; width: 100%; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #34495e;}
+        input, select, textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;}
+        .btn-update { background: #2c3e50; color: white; padding: 12px; border: none; border-radius: 4px; cursor: pointer; width: 100%; font-size: 16px; margin-top: 20px; font-weight: bold;}
+        .btn-update:hover { background: #1a252f; }
+        .variante-box { border: 1px solid #ddd; padding: 15px; margin-bottom: 15px; border-radius: 5px; background: #fdfdfd; }
+        .portada-box { border: 1px solid #b3d4fc; padding: 15px; margin-bottom: 20px; border-radius: 5px; background: #eef6ff; }
+        .galeria-edit { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; border-top: 1px solid #eee; padding-top: 10px;}
+        .thumbnail-box { border: 1px solid #ccc; padding: 5px; width: 100px; text-align: center; border-radius: 4px; background: white; }
+        .thumbnail-box img { width: 100%; height: 80px; object-fit: cover; border-radius: 3px; }
+        .control-portada { display: flex; flex-direction: column; gap: 3px; font-size: 11px; margin-top: 3px; color: #555;}
+        .label-portada { color: #27ae60; font-weight: bold; }
     </style>
 </head>
 <body>
 
-    <h1>Editar: {{ $producto->nombre }}</h1>
+    <div class="panel">
+        <h1>Editando: {{ $producto->nombre }}</h1>
 
-    <form action="{{ route('productos.update', $producto->id) }}" method="POST" enctype="multipart/form-data">
-        @csrf
-        @method('PUT')
+        <form action="{{ route('productos.update', $producto->id) }}" method="POST" enctype="multipart/form-data">
+            @csrf
+            @method('PUT')
 
-        <div class="campo">
-            <label>Nombre:</label>
-            <input type="text" name="nombre" value="{{ $producto->nombre }}" required>
-        </div>
+            @if ($errors->any())
+                <div style="background: #e74c3c; color: white; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+                    <strong>¡Atención! La foto no se guardó por lo siguiente:</strong>
+                    <ul style="margin-top: 5px; margin-bottom: 0;">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
-        <div class="campo">
-            <label>Descripción:</label>
-            <textarea name="descripcion" rows="3">{{ $producto->descripcion }}</textarea>
-        </div>
-
-        <div class="campo">
-            <label>Acerca de este artículo:</label>
-            <textarea name="acerca_de" rows="3">{{ $producto->acerca_de }}</textarea>
-        </div>
-
-        <div style="display: flex; gap: 20px;">
-            <div class="campo" style="flex: 1;">
-                <label>Precio ($):</label>
-                <input type="number" name="precio" step="0.01" value="{{ $producto->precio }}" required>
+            <h3>1. Información General</h3>
+            <div class="campo">
+                <label>Categoría y Subcategoría:</label>
+                <select name="category_id" required>
+                    @foreach($categorias as $padre)
+                        <optgroup label="{{ $padre->nombre }}">
+                            <option value="{{ $padre->id }}" {{ $producto->category_id == $padre->id ? 'selected' : '' }}>
+                                Toda la categoría: {{ $padre->nombre }}
+                            </option>
+                            @foreach($padre->subcategorias as $hija)
+                                <option value="{{ $hija->id }}" {{ $producto->category_id == $hija->id ? 'selected' : '' }}>
+                                    &nbsp;&nbsp;&nbsp;↳ {{ $hija->nombre }}
+                                </option>
+                            @endforeach
+                        </optgroup>
+                    @endforeach
+                </select>
             </div>
-            <div class="campo" style="flex: 1;">
-                <label>Stock:</label>
-                <input type="number" name="stock" value="{{ $producto->stock }}" required>
+
+            <div class="campo">
+                <label>Nombre del Producto:</label>
+                <input type="text" name="nombre" value="{{ $producto->nombre }}" required>
             </div>
-        </div>
 
-        <h3>Gestión de Galería</h3>
-        <p><small>Añadir más fotos:</small></p>
-        <input type="file" name="nuevas_imagenes[]" multiple accept="image/*">
+            <div class="portada-box">
+                <label style="color: #2980b9; font-size: 18px;">Imagen de Portada (Para el Inicio):</label>
+                
+                @php $rutaFoto = $producto->Imagen ?? $producto->imagen; @endphp
+                
+                @if($rutaFoto)
+                    <div style="margin-bottom: 15px; display: flex; gap: 15px; align-items: center;">
+                        <img src="{{ asset('storage/' . $rutaFoto) }}" alt="Portada Actual" style="width: 120px; height: 120px; object-fit: cover; border-radius: 5px; border: 1px solid #ccc; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                        <p style="font-size: 13px; color: #555;">Esta es la imagen que tus clientes ven en la página principal.</p>
+                    </div>
+                @else
+                    <p style="font-size: 13px; color: #e74c3c; margin-bottom: 15px; font-weight: bold;">⚠️ No hay imagen de portada. El producto se verá en gris en el inicio.</p>
+                @endif
 
-        <div class="galeria-gestion">
-            @foreach($producto->imagenes as $foto)
-                <div class="foto-item">
-                    @if($foto->es_portada)
-                        <span class="badge-portada">PORTADA</span>
-                    @endif
-                    <img src="{{ asset('storage/' . $foto->ruta) }}">
+                <div class="campo" style="margin-bottom: 0;">
+                    <label>Subir o cambiar portada:</label>
+                    <input type="file" name="Imagen" accept="image/*" style="background: white;">
+                </div>
+            </div>
+            <h3>2. Tonos, Precios, Stock y Galerías</h3>
+            @foreach($producto->variantes as $index => $v)
+                <div class="variante-box">
+                    <input type="hidden" name="variantes[{{$index}}][id]" value="{{ $v->id }}">
                     
-                    @if(!$foto->es_portada)
-                        <button type="button" class="btn-set-cover" onclick="event.preventDefault(); document.getElementById('form-cover-{{ $foto->id }}').submit();">
-                            Poner como Portada
-                        </button>
-                    @endif
+                    <div style="display: flex; gap: 15px; margin-bottom: 10px;">
+                        <div class="campo" style="flex: 2;">
+                            <label>Nombre del Tono/Color:</label>
+                            <input type="text" name="variantes[{{$index}}][color_nombre]" value="{{ $v->color_nombre }}">
+                        </div>
+                        <div class="campo" style="flex: 1;">
+                            <label>Precio Normal ($):</label>
+                            <input type="number" name="variantes[{{$index}}][precio_normal]" step="0.01" value="{{ $v->precio_normal }}">
+                        </div>
+                        <div class="campo" style="flex: 1;">
+                            <label>Stock disponible:</label>
+                            <input type="number" name="variantes[{{$index}}][stock]" value="{{ $v->stock }}">
+                        </div>
+                    </div>
+
+                    <label>Imágenes de este tono:</label>
+                    <div class="galeria-edit">
+                        @foreach($v->imagenes as $indexFoto => $foto)
+                            <div class="thumbnail-box">
+                                <img src="{{ asset('storage/' . $foto->ruta) }}" alt="Miniatura">
+                                
+                                <div class="control-portada">
+                                    <label>
+                                        <input type="radio" name="set_cover[{{$v->id}}]" value="{{ $foto->id }}" 
+                                            {{ $foto->es_portada ? 'checked' : '' }}>
+                                        <span class="{{ $foto->es_portada ? 'label-portada' : '' }}">Portada</span>
+                                    </label>
+                                    
+                                    <label style="color: #e74c3c;">
+                                        <input type="checkbox" name="delete_images[]" value="{{ $foto->id }}">
+                                        Borrar
+                                    </label>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <div class="campo" style="margin-top: 10px;">
+                        <label>Subir nuevas fotos para este tono:</label>
+                        <input type="file" name="variantes[{{$index}}][imagenes][]" multiple accept="image/*">
+                    </div>
                 </div>
             @endforeach
-        </div>
 
-        <br>
-        <button type="submit" class="btn-update">Guardar todos los cambios</button>
-    </form>
-
-    @foreach($producto->imagenes as $foto)
-        <form id="form-cover-{{ $foto->id }}" action="{{ route('productos.setCover', $foto->id) }}" method="POST" style="display: none;">
-            @csrf
+            <button type="submit" class="btn-update">Actualizar Todo el Producto</button>
         </form>
-    @endforeach
+    </div>
 
 </body>
 </html>

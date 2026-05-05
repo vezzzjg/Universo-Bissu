@@ -37,6 +37,12 @@
 </head>
 <body>
 
+    <div style="margin-bottom: 20px;">
+        <a href="{{ route('dashboard') }}" style="text-decoration: none; color: #3498db; font-weight: bold;">
+            ← Volver al Centro de Mando
+        </a>
+    </div>
+
     <div class="nav-links">
         <a href="{{ route('productos.index') }}">← Volver al Inventario</a>
         <a href="{{ route('productos.create') }}">+ Añadir Maquillaje</a>

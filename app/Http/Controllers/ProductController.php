@@ -16,13 +16,24 @@ class ProductController extends Controller
      * Display a listing of the resource.
      */
     public function index()
-{
-        // Usamos 'with' para traer los productos y sus imágenes al mismo tiempo. 
-        // Esto se llama "Eager Loading" y hace que tu página cargue rapidísimo.
-        $productos = Product::with('imagenes')->get();
+    {
+        // Eager Loading: Traemos los productos, sus imágenes Y su categoría
+        // Usamos sortBy para ordenarlos alfabéticamente por el nombre de la categoría
+        $productos = Product::with(['imagenes', 'categoria'])
+                            ->get()
+                            ->sortBy(function($producto) {
+                                // Si el producto no tiene categoría (huérfano), lo mandamos al final
+                                return $producto->categoria ? $producto->categoria->nombre : 'ZZZ Sin Categoría';
+                            });
 
-        return view('productos.index', compact('productos'));
-}
+        // Agrupamos los productos usando el nombre de su categoría
+        // Los que no tengan categoría caerán en un grupo llamado "Sin Categoría Asignada"
+        $productosAgrupados = $productos->groupBy(function($producto) {
+            return $producto->categoria ? $producto->categoria->nombre : 'Sin Categoría Asignada';
+        });
+
+        return view('productos.index', compact('productosAgrupados'));
+    }
 
     /**
      * Show the form for creating a new resource.
@@ -39,32 +50,34 @@ class ProductController extends Controller
      */
     public function store(Request $request)
     {
-        // 1. Validación estricta (AQUÍ AGREGAMOS LA CATEGORÍA)
         $request->validate([
-            'category_id' => 'required|exists:categories,id', // <-- NUEVO: Verifica que la categoría exista
+            'category_id' => 'required|exists:categories,id',
             'nombre' => 'required|string|max:255',
+            'Imagen' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'variantes' => 'required|array|min:1',
-            'variantes.*.color_nombre' => 'required|string',
-            'variantes.*.precio_normal' => 'required|numeric|min:0',
-            'variantes.*.stock' => 'required|integer|min:0',
-            'variantes.*.imagenes.*' => 'image|mimes:jpeg,png,jpg,webp|max:2048'
         ]);
 
-        // Usamos una Transacción para asegurar que todo se guarde o nada se guarde
         DB::transaction(function () use ($request) {
             
-            // 2. Crear el Producto General (AQUÍ GUARDAMOS LA CATEGORÍA)
-            $producto = Product::create([
-                'category_id' => $request->category_id, // <-- NUEVO: Guarda el ID de la categoría
-                'nombre' => $request->nombre,
-                'descripcion' => $request->descripcion,
-                'acerca_de' => $request->acerca_de,
-                'es_estrella' => $request->has('es_estrella') ? true : false,
-            ]);
+            $producto = new Product();
+            $producto->category_id = $request->category_id;
+            $producto->nombre = $request->nombre;
+            $producto->descripcion = $request->descripcion;
+            $producto->acerca_de = $request->acerca_de;
+            $producto->es_estrella = $request->has('es_estrella') ? 1 : 0;
 
-            // 3. Recorrer cada Variante (Color/Tono) que el admin agregó
+            // BLINDAJE DOBLE: Forzamos la carga de la imagen
+            if ($request->hasFile('Imagen')) {
+                $rutaPortada = $request->file('Imagen')->store('productos', 'public');
+                $producto->Imagen = $rutaPortada; // Mayúscula
+                $producto->imagen = $rutaPortada; // Minúscula (por si MySQL la cambió)
+            }
+
+            // Forzamos a que MySQL lo guarde, saltándonos el $fillable
+            $producto->save();
+
+            // Guardar variantes...
             foreach ($request->variantes as $indexVariante => $datosVariante) {
-                
                 $variante = ProductVariant::create([
                     'product_id' => $producto->id,
                     'color_nombre' => $datosVariante['color_nombre'],
@@ -73,13 +86,12 @@ class ProductController extends Controller
                     'stock' => $datosVariante['stock'],
                 ]);
 
-                // 4. Guardar las imágenes de ESTA variante específica
                 if (isset($datosVariante['imagenes'])) {
                     foreach ($datosVariante['imagenes'] as $indexFoto => $foto) {
                         $ruta = $foto->store('productos', 'public');
-                        
-                        ProductImage::create([
-                            'product_variant_id' => $variante->id, 
+                        \App\Models\ProductImage::create([
+                            'product_id' => $producto->id,
+                            'product_variant_id' => $variante->id,
                             'ruta' => $ruta,
                             'es_portada' => ($indexFoto === 0) 
                         ]);
@@ -88,7 +100,7 @@ class ProductController extends Controller
             }
         });
 
-        return redirect()->route('productos.index')->with('success', '¡El producto y todos sus tonos se guardaron correctamente!');
+        return redirect()->route('productos.index')->with('success', '¡Producto guardado con éxito!');
     }
 
     /**
@@ -104,40 +116,85 @@ class ProductController extends Controller
      */
     public function edit($id)
     {
-        $producto = Product::with('imagenes')->findOrFail($id);
-        return view('productos.edit', compact('producto'));
+        $producto = Product::with(['variantes.imagenes', 'categoria'])->findOrFail($id);
+        $categorias = Category::whereNull('parent_id')->with('subcategorias')->get();
+        
+        return view('productos.edit', compact('producto', 'categorias'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
+    // Guarda los cambios del producto, variantes, y AHORA gestiona portadas y borrados
     public function update(Request $request, $id)
     {
         $producto = Product::findOrFail($id);
 
-            $request->validate([
-            'nombre' => 'required|string',
-            'precio' => 'required|numeric',
-            'stock' => 'required|integer',
-            'nuevas_imagenes.*' => 'image|mimes:jpeg,png,jpg,webp|max:2048'
+        $request->validate([
+            'category_id' => 'required|exists:categories,id',
+            'nombre' => 'required|string|max:255',
+            'Imagen' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+            'variantes' => 'required|array|min:1',
         ]);
 
-    // Actualizamos los datos básicos
-    $producto->update($request->only(['nombre', 'descripcion', 'acerca_de', 'precio', 'stock']));
+        DB::transaction(function () use ($request, $producto) {
+            
+            $producto->category_id = $request->category_id;
+            $producto->nombre = $request->nombre;
+            $producto->descripcion = $request->descripcion;
+            $producto->acerca_de = $request->acerca_de;
+            $producto->es_estrella = $request->has('es_estrella') ? 1 : 0;
 
-    // Si el admin subió fotos nuevas, las añadimos a la galería existente
-    if ($request->hasFile('nuevas_imagenes')) {
-        foreach ($request->file('nuevas_imagenes') as $foto) {
-            $ruta = $foto->store('productos', 'public');
-            ProductImage::create([
-                'product_id' => $producto->id,
-                'ruta' => $ruta,
-                'es_portada' => false // Las nuevas no quitan la portada actual
-                ]);
+            // BLINDAJE DOBLE: Forzamos la carga de la imagen
+            if ($request->hasFile('Imagen')) {
+                $rutaPortada = $request->file('Imagen')->store('productos', 'public');
+                $producto->Imagen = $rutaPortada; // Mayúscula
+                $producto->imagen = $rutaPortada; // Minúscula
             }
-        }
 
-        return redirect()->route('productos.index')->with('success', 'Maquillaje actualizado correctamente.');
+            // Forzamos a que MySQL lo guarde, saltándonos el $fillable
+            $producto->save();
+
+            // Eliminar imágenes de los tonos...
+            if ($request->has('delete_images')) {
+                foreach ($request->delete_images as $fotoId) {
+                    $foto = \App\Models\ProductImage::find($fotoId);
+                    if ($foto) {
+                        \Illuminate\Support\Facades\Storage::disk('public')->delete($foto->ruta);
+                        $foto->delete();
+                    }
+                }
+            }
+
+            // Actualizar portadas de los tonos...
+            if ($request->has('set_cover')) {
+                foreach ($request->set_cover as $varianteId => $fotoIdPortada) {
+                    \App\Models\ProductImage::where('product_variant_id', $varianteId)->update(['es_portada' => false]);
+                    \App\Models\ProductImage::where('id', $fotoIdPortada)->update(['es_portada' => true]);
+                }
+            }
+
+            // Procesar las variantes...
+            foreach ($request->variantes as $vId => $datos) {
+                if (isset($datos['id'])) {
+                    $variante = ProductVariant::find($datos['id']);
+                    $variante->update($datos);
+                } else {
+                    $variante = $producto->variantes()->create($datos);
+                }
+
+                if (isset($datos['imagenes'])) {
+                    foreach ($datos['imagenes'] as $indexFoto => $foto) {
+                        $ruta = $foto->store('productos', 'public');
+                        \App\Models\ProductImage::create([
+                            'product_id' => $producto->id,
+                            'product_variant_id' => $variante->id,
+                            'ruta' => $ruta,
+                            'es_portada' => ($indexFoto === 0 && $variante->imagenes()->count() === 0) 
+                        ]);
+                    }
+                }
+            }
+        });
+
+        return redirect()->route('productos.index')->with('success', 'Producto actualizado correctamente.');
     }
 
     public function setCover($imageId)
@@ -174,5 +231,14 @@ class ProductController extends Controller
 
         // 3. Regresar a la tabla con un mensaje
         return redirect()->route('productos.index')->with('success', 'El producto de maquillaje ha sido eliminado de Universo Bisú.');
+    }
+
+    public function toggleEstrella($id)
+    {
+        $producto = Product::findOrFail($id);
+        $producto->es_estrella = !$producto->es_estrella; // Invierte el valor
+        $producto->save();
+
+        return redirect()->back()->with('success', 'Estatus de Producto Estrella actualizado.');
     }
 }

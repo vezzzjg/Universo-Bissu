@@ -9,7 +9,9 @@
         label { display: block; margin-bottom: 5px; font-weight: bold; }
         input[type="text"], input[type="number"], textarea, select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
         .btn-principal { background: #2c3e50; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; width: 100%; font-size: 16px; margin-top: 20px;}
+        .btn-principal:hover { background: #1a252f; }
         .variante-box { border: 2px dashed #bdc3c7; padding: 15px; margin-bottom: 15px; border-radius: 8px; position: relative; background: #f9f9f9;}
+        .portada-box { border: 1px solid #b3d4fc; padding: 15px; margin-bottom: 20px; border-radius: 5px; background: #eef6ff; }
         .btn-add-variante { background: #27ae60; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; margin-bottom: 20px;}
         .btn-remove-variante { background: #e74c3c; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; position: absolute; top: 10px; right: 10px;}
         .nota-ayuda { font-size: 13px; color: #666; margin-top: -3px; margin-bottom: 8px; display: block; }
@@ -20,23 +22,28 @@
     <h1>Nuevo Maquillaje para Universo Bisú</h1>
 
     <form action="{{ route('productos.store') }}" method="POST" enctype="multipart/form-data">
-        @csrf 
+        @csrf
+        
+            @if ($errors->any())
+                <div style="background: #e74c3c; color: white; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+                    <strong>¡Atención! La foto no se guardó por lo siguiente:</strong>
+                    <ul style="margin-top: 5px; margin-bottom: 0;">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
         
         <h3>1. Información General del Producto</h3>
-        <div class="campo">
-            <label>Nombre del producto (Ej: Tintaline Labios):</label>
-            <input type="text" name="nombre" required>
-        </div>
-
+        
         <div class="campo">
             <label>Categoría y Subcategoría:</label>
             <select name="category_id" required>
                 <option value="">-- Selecciona dónde aparecerá este producto --</option>
-                
                 @foreach($categorias as $padre)
                     <optgroup label="{{ $padre->nombre }}">
                         <option value="{{ $padre->id }}">Toda la categoría: {{ $padre->nombre }}</option>
-                        
                         @foreach($padre->subcategorias as $hija)
                             <option value="{{ $hija->id }}"> &nbsp;&nbsp;&nbsp;↳ {{ $hija->nombre }}</option>
                         @endforeach
@@ -44,6 +51,18 @@
                 @endforeach
             </select>
         </div>
+
+        <div class="campo">
+            <label>Nombre del producto (Ej: Tintaline Labios):</label>
+            <input type="text" name="nombre" required>
+        </div>
+
+        <div class="portada-box">
+            <label style="color: #2980b9; font-size: 16px;">Imagen de Portada (Vitrina Pública):</label>
+            <input type="file" name="Imagen" id="Imagen" accept="image/*" style="background: white;">
+            <p style="font-size: 12px; color: #7f8c8d; margin-top: 5px;">Esta es la foto principal que se mostrará en el catálogo general (Sugerencia: 800x800 px).</p>
+        </div>
+
         <div class="campo">
             <label>Descripción General:</label>
             <textarea name="descripcion" rows="3"></textarea>
